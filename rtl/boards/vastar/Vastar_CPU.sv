@@ -9,15 +9,10 @@ module Vastar_CPU
 	output        video_hsync, video_vsync, video_csync,
 	output        video_hblank, video_vblank,
 	output        ce_pix,
-	input   [7:0] p1_controls,
-	input   [7:0] p2_controls,
-	input   [7:0] sys_controls,
-	input  [15:0] dip_sw,
+	input  [39:0] in_ports,         // port slots: 0 P1 / IN0, 1 P2 / IN1, 2 SYSTEM / DSW0, 3 DSW1, 4 DSW2
     input         rot_flip,
 	input         ovg,
 	input         zod,
-	input   [7:0] zin0, zin1,
-	input   [7:0] zin2,
 	input         percuss,
 	input         horz,
 	input         crt_flip,
@@ -244,9 +239,9 @@ wire [7:0] cpu1_Din = cs_rom ? main_rom_D : cs_bg1 ? bg1_vram_D : cs_bg0 ? bg0_v
                       cs_fgvram ? fg_vram_D : cs_shared ? shared_ram_D_cpu1 : ovg_cs ? ovg_D :
                       cs_zrom ? main_rom_D : cs_zram ? zram_D : cs_zio ? zio_D : 8'hFF;
 
-wire [7:0] p1_inputs     = p1_controls;
-wire [7:0] p2_inputs     = p2_controls;
-wire [7:0] system_inputs = sys_controls;
+wire [7:0] p1_inputs     = in_ports[7:0];
+wire [7:0] p2_inputs     = in_ports[15:8];
+wire [7:0] system_inputs = in_ports[23:16];
 
 assign hs_data_out = hs_ram_q;
 
@@ -258,8 +253,9 @@ assign zram_D = pr_o[3].a_q;
 
 reg  [7:0] z_lat0 = 8'd0, z_lat1 = 8'd0;
 reg        z_irq_en = 1'b0, z_flip_d = 1'b1, z_snmi_en = 1'b0;
-wire [7:0] zio_D = cpu1_A[7:0] == 8'h81 ? dip_sw[7:0] | zin2 : cpu1_A[7:0] == 8'h82 ? dip_sw[15:8] :
-                   cpu1_A[7:0] == 8'h83 ? zin0 : cpu1_A[7:0] == 8'h84 ? zin1 : cpu1_A[7:0] == 8'h90 ? z_lat1 : 8'hFF;
+wire [7:0] zio_D = cpu1_A[7:0] == 8'h81 ? in_ports[23:16] : cpu1_A[7:0] == 8'h82 ? in_ports[31:24] :      // DSW0 / DSW1
+                   cpu1_A[7:0] == 8'h83 ? in_ports[7:0] : cpu1_A[7:0] == 8'h84 ? in_ports[15:8] :        // IN0 / IN1
+                   cpu1_A[7:0] == 8'h90 ? z_lat1 : 8'hFF;
 wire       z_wr1 = cen_cpu & zod & cpu1_mem_valid & ~cpu1_WR_n;
 wire       z_wr2 = cen_cpu & zod & cpu2_mem_valid & ~cpu2_WR_n;
 
@@ -303,7 +299,7 @@ end
 wire [7:0] ay_dout;
 assign ay_0_i.rst = ~reset; assign ay_0_i.ce = cen_ay; assign ay_0_i.sel = 1'b1; assign ay_0_i.bc2 = 1'b1;
 assign ay_0_i.bdir = cs2_ay_addr | cs2_ay_wr; assign ay_0_i.bc1 = cs2_ay_addr | cs2_ay_rd;
-assign ay_0_i.din = cpu2_Dout; assign ay_0_i.ioa_in = dip_sw[7:0]; assign ay_0_i.iob_in = dip_sw[15:8]; assign ay_0_i.ym = 1'b0;
+assign ay_0_i.din = cpu2_Dout; assign ay_0_i.ioa_in = in_ports[31:24]; assign ay_0_i.iob_in = in_ports[39:32]; assign ay_0_i.ym = 1'b0;   // DSW1 / DSW2
 assign ay_dout = ay_0_o.dout; assign ay_ioa = ay_0_o.ioa_out;
 
 // DC blocker: the AY's legacy output curve sits at mix = -12288 with every channel off (reset value = that idle level, no start-up step).

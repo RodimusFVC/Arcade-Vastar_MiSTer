@@ -29,17 +29,11 @@ module vastar_dispatcher
 	input                reset,
 	input                clk_49m,
 
-	input          [7:0] p1_controls,
-	input          [7:0] p2_controls,
-	input          [7:0] sys_controls,
-
-	input         [15:0] dip_sw,
+	input         [39:0] in_ports,          // board input ports (top ctl_port_map): P1 / IN0, P2 / IN1, SYSTEM / DSW0, DSW1, DSW2
 
     input                rot_flip,
 	input                ovg,
 	input                zod,
-	input          [7:0] zin0, zin1,
-	input          [7:0] zin2,
 	input                percuss,
 	input                horz,
 	input                crt_flip,
@@ -236,18 +230,11 @@ Vastar_CPU main_pcb
 	.video_vblank(video_vblank),
 	.ce_pix(ce_pix),
 
-	.p1_controls(p1_controls),
-	.p2_controls(p2_controls),
-	.sys_controls(sys_controls),
-
-	.dip_sw(dip_sw),
+	.in_ports(in_ports),
 
     .rot_flip(rot_flip),
 	.ovg(ovg),
 	.zod(zod),
-	.zin0(zin0),
-	.zin1(zin1),
-	.zin2(zin2),
 	.percuss(percuss),
 	.horz(horz),
 	.crt_flip(crt_flip),

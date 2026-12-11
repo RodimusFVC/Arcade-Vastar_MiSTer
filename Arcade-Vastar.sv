@@ -61,8 +61,20 @@ assign BUTTONS = 0;
 
 wire [1:0] ar = status[14:13];
 
+// Game-ID block (MRA index 1, tools/gen_mra.py): byte 0 board config ([0] rot_flip, [1] OVG-40c video board,
+// [2] Zodiack board, [3] Percussor board, [4] horizontal), 1 flags ([0] 4-way), 4-9 port idle levels, 10-15 DIP
+// select per port (n = DIP byte n, 0x80 = none), 16-63 input map (one control id per port bit; ports P1 / IN0,
+// P2 / IN1, SYSTEM / DSW0, DSW1, DSW2, unused). A port with a DIP select takes every bit's base level from that
+// DIP byte; a pressed control inverts its bit.
 reg [7:0] core_config = 8'd0;
-reg [4:0] in_map[24];
+reg [7:0] game_flags  = 8'd0;
+localparam int    NP     = 6;                  // input port slots (tools/gen_mra.py PORTS)
+localparam [24:0] DIP_AT = 25'd4 + NP[24:0];
+localparam [24:0] MAP_AT = DIP_AT + NP[24:0];
+localparam [24:0] CFG_AT = MAP_AT + {NP[21:0], 3'b000};
+reg [5:0] in_map[NP*8];
+reg [7:0] port_idle[8] = '{8'h00,8'h00,8'h00,8'h00,8'h00,8'h00,8'h00,8'h00};
+reg [7:0] port_dip[8]  = '{8'h80,8'h80,8'h80,8'h80,8'h80,8'h80,8'h80,8'h80};
 wire horz = core_config[4];
 
 assign VIDEO_ARX = (status[12] | horz) ? ((!ar) ? 12'd4 : (ar - 1'd1)) : ((!ar) ? 12'd3 : (ar - 1'd1));
@@ -89,8 +101,7 @@ localparam CONF_STR = {
 	"P3O7A,V Center,0,+1,+2,+3,+4,+5,+6,+7,-8,-7,-6,-5,-4,-3,-2,-1;",
 	"-;",
 	"R0,Reset;",
-	"J1,Fire,Fire2,Start P1,Start P2,Coin,Pause;",
-	"jn,A,B,Start,R,Select,L;",
+	"J1,Button 1,Button 2,Button 3,Button 4,Coin,Start 1P,Start 2P,Pause;",
 	"V,v",`BUILD_DATE
 };
 
@@ -194,56 +205,27 @@ wire [12:0] kb;
 /* verilator lint_off PINCONNECTEMPTY */
 ctl_keyboard keyboard(.clk(CLK_49M), .ps2_key(ps2_key), .pause(pause_cpu), .kb(kb), .kbx());
 /* verilator lint_on PINCONNECTEMPTY */
-wire btn_up       = kb[0];
-wire btn_down     = kb[1];
-wire btn_left     = kb[2];
-wire btn_right    = kb[3];
-wire btn_fire     = kb[4];
-wire btn_fire2    = kb[5];
-wire btn_1p_start = kb[6];
-wire btn_2p_start = kb[7];
-wire btn_coin1    = kb[8];
-wire btn_coin2    = kb[9];
-wire btn_service  = kb[10];
-wire btn_pause    = kb[12];
 
-wire m_up1      = btn_up      | joystick_0[1];
-wire m_down1    = btn_down    | joystick_0[0];
-wire m_left1    = btn_left    | joystick_0[3];
-wire m_right1   = btn_right   | joystick_0[2];
-wire m_fire1    = btn_fire    | joystick_0[4];
-wire m_fire1b   = btn_fire2   | joystick_0[5];
+// fleet control ids (controllers.sv ctl_ids): pads + keyboard, 4-way restriction by game flag
+wire [3:0] dir1_raw = {joystick_0[3] | kb[0], joystick_0[2] | kb[1], joystick_0[1] | kb[2], joystick_0[0] | kb[3]};
+wire [3:0] dir2_raw = joystick_1[3:0];
+wire [3:0] dir1, dir2;
+ctl_joy4way u_j4w1(.clk(CLK_49M), .en(game_flags[0]), .in(dir1_raw), .out(dir1));
+ctl_joy4way u_j4w2(.clk(CLK_49M), .en(game_flags[0]), .in(dir2_raw), .out(dir2));
 
-wire m_up2      = btn_up      | joystick_1[1];
-wire m_down2    = btn_down    | joystick_1[0];
-wire m_left2    = btn_left    | joystick_1[3];
-wire m_right2   = btn_right   | joystick_1[2];
-wire m_fire2    = btn_fire    | joystick_1[4];
-wire m_fire2b   = btn_fire2   | joystick_0[5];
+wire m_pause = joystick_0[11] | kb[12];
+wire coin1   = joystick_0[8] | kb[8];             // plain coins: no set here has an impulse coin
+wire coin2   = joystick_1[8] | kb[9];
 
-wire m_start1   = btn_1p_start | joystick_0[6];
-wire m_start2   = btn_2p_start | joystick_0[7];
-wire m_coin1    = btn_coin1    | joystick_0[8];
-wire m_coin2    = btn_coin2;
-wire m_pause    = btn_pause    | joystick_0[9];
-
-wire [31:0] ctl = {
-	10'd0,
-	btn_service,
-	m_start2, m_start1, m_coin2, m_coin1,
-	2'd0, joystick_1[5], joystick_1[4],
-	joystick_1[0], joystick_1[1], joystick_1[2], joystick_1[3],
-	2'd0, m_fire1b, m_fire1,
-	m_down1, m_up1, m_right1, m_left1,
-	1'b0
-};
-wire [7:0] zin0, zin1, zin2;
-genvar zb;
-generate for (zb = 0; zb < 8; zb = zb + 1) begin : zinmap
-	assign zin0[zb] = ctl[in_map[zb]];
-	assign zin1[zb] = ctl[in_map[zb + 8]];
-	assign zin2[zb] = ctl[in_map[zb + 16]];
-end endgenerate
+/* verilator lint_off UNUSED */
+wire [35:0] ids;
+/* verilator lint_on UNUSED */
+ctl_ids u_ids
+(
+	.joy0(joystick_0), .joy1(joystick_1), .kb(kb), .dir1(dir1), .dir2(dir2),
+	.coin1(coin1), .coin2(coin2), .coin3(1'b0), .ctl(ids)
+);
+wire [63:0] ctl = {28'd0, ids};
 
 wire [23:0] rgb_out;
 pause #(8,8,8,49) pause
@@ -261,14 +243,43 @@ always @(posedge CLK_49M) begin
 		dip_sw[ioctl_addr[2:0]] <= ioctl_dout;
 end
 
-always_ff @(posedge CLK_49M) begin
-    if (ioctl_wr && ioctl_index == 8'd1 && ioctl_addr == 25'd0) begin
-        core_config <= ioctl_dout;
-        for (int i = 0; i < 24; i++) in_map[i] <= 5'd0;
+wire [5:0] map_idx  = ioctl_addr[5:0] - MAP_AT[5:0];
+wire [2:0] idle_idx = ioctl_addr[2:0] - 3'd4;
+wire [2:0] dip_idx  = ioctl_addr[2:0] - DIP_AT[2:0];
+always @(posedge CLK_49M) begin
+    if (ioctl_wr && ioctl_index == 8'd1) begin
+        if (ioctl_addr == 25'd0) core_config <= ioctl_dout;
+        if (ioctl_addr == 25'd1) game_flags  <= ioctl_dout;
+        if (ioctl_addr >= 25'd4  && ioctl_addr < DIP_AT) port_idle[idle_idx] <= ioctl_dout;
+        if (ioctl_addr >= DIP_AT && ioctl_addr < MAP_AT) port_dip[dip_idx]   <= ioctl_dout;
+        if (ioctl_addr >= MAP_AT && ioctl_addr < CFG_AT) in_map[map_idx]     <= ioctl_dout[5:0];
     end
-    if (ioctl_wr && ioctl_index == 8'd1 && ioctl_addr >= 25'd1 && ioctl_addr <= 25'd24)
-        in_map[ioctl_addr[4:0] - 5'd1] <= ioctl_dout[4:0];
 end
+
+// board input ports from the MRA map (controllers.sv ctl_port_map): slot 0 P1 / IN0, 1 P2 / IN1, 2 SYSTEM / DSW0,
+// 3 DSW1, 4 DSW2
+wire [NP*8-1:0]  port_idle_flat, port_sel_flat, ports;
+wire [63:0]      dip_bytes_flat;
+wire [NP*64-1:0] in_map_flat;
+genvar gi;
+generate
+	for (gi = 0; gi < NP; gi = gi + 1) begin : g_port_cfg
+		assign port_idle_flat[gi*8 +: 8] = port_idle[gi];
+		assign port_sel_flat[gi*8 +: 8]  = port_dip[gi];
+	end
+	for (gi = 0; gi < 8; gi = gi + 1) begin : g_dip
+		assign dip_bytes_flat[gi*8 +: 8] = dip_sw[gi];
+	end
+	for (gi = 0; gi < NP*8; gi = gi + 1) begin : g_map
+		assign in_map_flat[gi*8 +: 8] = {2'b00, in_map[gi]};
+	end
+endgenerate
+ctl_port_map #(.NP(NP), .IDW(6), .BASE_MODE(1)) u_ports
+(
+	.clk(CLK_49M), .idle(port_idle_flat), .in_map(in_map_flat), .dips(32'd0), .port_sel(port_sel_flat),
+	.dip_bytes(dip_bytes_flat), .dip_bit({NP*24{1'b0}}), .ctl(ctl), .ovr_mask({NP*8{1'b0}}), .ovr_val({NP*8{1'b0}}),
+	.ports(ports)
+);
 
 wire rot_flip = core_config[0];
 wire ovg      = core_config[1];
@@ -317,9 +328,6 @@ arcade_video #(256, 24) arcade_video
 	.fx(status[17:15])
 );
 
-wire [7:0] p1_controls  = {2'b00, m_fire1b, m_fire1, m_right1, m_left1, m_down1, m_up1};
-wire [7:0] p2_controls  = {2'b00, m_fire2b, m_fire2, m_right2, m_left2, m_down2, m_up2};
-wire [7:0] sys_controls = {2'b00, btn_service, m_start2, m_start1, 1'b0, m_coin2, m_coin1};
 
 vastar_dispatcher vastar_inst
 (
@@ -327,18 +335,11 @@ vastar_dispatcher vastar_inst
 
 	.clk_49m(CLK_49M),
 
-	.p1_controls(p1_controls),
-	.p2_controls(p2_controls),
-	.sys_controls(sys_controls),
-
-	.dip_sw({dip_sw[1], dip_sw[0]}),
+	.in_ports(ports[39:0]),
 
     .rot_flip(rot_flip),
 	.ovg(ovg),
 	.zod(zod),
-	.zin0(zin0),
-	.zin1(zin1),
-	.zin2(zin2),
 	.percuss(percuss),
 	.horz(horz),
 	.crt_flip(status[22]),
