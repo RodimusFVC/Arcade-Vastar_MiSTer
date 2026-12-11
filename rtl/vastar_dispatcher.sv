@@ -127,16 +127,11 @@ assign z80_o[1].a = z80_1_a;         assign z80_o[1].dout = z80_1_do;
 assign z80_o[1].m1_n = z80_1_m1_n;   assign z80_o[1].mreq_n = z80_1_mreq_n; assign z80_o[1].iorq_n = z80_1_iorq_n;
 assign z80_o[1].rd_n = z80_1_rd_n;   assign z80_o[1].wr_n = z80_1_wr_n;     assign z80_o[1].rfsh_n = z80_1_rfsh_n;
 
-chip_pool_pkg::ayr_i_t  ay_0_i;
-chip_pool_pkg::ayio_o_t ay_0_o;
+chip_pool_pkg::ay8910_i_t ay_0_i;
+chip_pool_pkg::ay8910_o_t ay_0_o;
 
-jt49_bus ay_0
-(
-	.rst_n(ay_0_i.rst_n), .clk(clk_49m), .clk_en(ay_0_i.ce), .bdir(ay_0_i.bdir), .bc1(ay_0_i.bc1),
-	.din(ay_0_i.din), .dout(ay_0_o.dout), .sel(1'b1),
-	.sound(ay_0_o.sound), .sample(), .A(ay_0_o.a), .B(ay_0_o.b), .C(ay_0_o.c),
-	.IOA_in(ay_0_i.ioa_in), .IOB_in(ay_0_i.iob_in), .IOA_out(ay_0_o.ioa_out), .IOB_out(ay_0_o.iob_out)
-);
+// ay_0: AY-3-8910 at 18.432 MHz / 12 (ay8910sv; default tables = legacy output, 1K loads; both ports have read callbacks = DIP switches)
+ay8910sv_fleet #(.PORTA_PINS(1'b1), .PORTB_PINS(1'b1)) ay_0 (.clk(clk_49m), .i(ay_0_i), .o(ay_0_o));
 
 /////////////////////////////  Shared ROM blocks  /////////////////////////////
 
@@ -186,9 +181,12 @@ assign ovg_prom_d = ovg_prom[ovg_prom_a];
 //   pr 3  2K   CPU-shared RAM F000 / 4000 (+ hiscore)    | Zodiack main RAM 5800
 //   pr 4  256  hiscore copy of the score bank
 //   pr 5  1K   Zodiack audio RAM 2000
-//   pr 6  512  OVG-40c line buffer (two pages)
-ram_pool_pkg::pram_i_t [6:0] pr_i;
-ram_pool_pkg::pram_o_t [6:0] pr_o;
+//   pr 6  512  OVG-40c line buffer (two pages)               | Vastar sprite line buffer (two pages)
+//   pr 7  512  Vastar FG line buffer (two pages)
+//   pr 8  512  Vastar BG0 line buffer (two pages)
+//   pr 9  512  Vastar BG1 line buffer (two pages)
+ram_pool_pkg::pram_i_t [9:0] pr_i;
+ram_pool_pkg::pram_o_t [9:0] pr_o;
 
 dpram_dc #(.widthad_a(12)) pr_0 (
 	.clock_a(clk_49m), .address_a(pr_i[0].a_addr[11:0]), .data_a(pr_i[0].a_d), .wren_a(pr_i[0].a_we), .q_a(pr_o[0].a_q),
@@ -211,6 +209,15 @@ dpram_dc #(.widthad_a(10)) pr_5 (
 dpram_dc #(.widthad_a(9)) pr_6 (
 	.clock_a(clk_49m), .address_a(pr_i[6].a_addr[8:0]), .data_a(pr_i[6].a_d), .wren_a(pr_i[6].a_we), .q_a(pr_o[6].a_q),
 	.clock_b(clk_49m), .address_b(pr_i[6].b_addr[8:0]), .data_b(pr_i[6].b_d), .wren_b(pr_i[6].b_we), .q_b(pr_o[6].b_q));
+dpram_dc #(.widthad_a(9)) pr_7 (
+	.clock_a(clk_49m), .address_a(pr_i[7].a_addr[8:0]), .data_a(pr_i[7].a_d), .wren_a(pr_i[7].a_we), .q_a(pr_o[7].a_q),
+	.clock_b(clk_49m), .address_b(pr_i[7].b_addr[8:0]), .data_b(pr_i[7].b_d), .wren_b(pr_i[7].b_we), .q_b(pr_o[7].b_q));
+dpram_dc #(.widthad_a(9)) pr_8 (
+	.clock_a(clk_49m), .address_a(pr_i[8].a_addr[8:0]), .data_a(pr_i[8].a_d), .wren_a(pr_i[8].a_we), .q_a(pr_o[8].a_q),
+	.clock_b(clk_49m), .address_b(pr_i[8].b_addr[8:0]), .data_b(pr_i[8].b_d), .wren_b(pr_i[8].b_we), .q_b(pr_o[8].b_q));
+dpram_dc #(.widthad_a(9)) pr_9 (
+	.clock_a(clk_49m), .address_a(pr_i[9].a_addr[8:0]), .data_a(pr_i[9].a_d), .wren_a(pr_i[9].a_we), .q_a(pr_o[9].a_q),
+	.clock_b(clk_49m), .address_b(pr_i[9].b_addr[8:0]), .data_b(pr_i[9].b_d), .wren_b(pr_i[9].b_we), .q_b(pr_o[9].b_q));
 
 /////////////////////////////  Board  /////////////////////////////
 

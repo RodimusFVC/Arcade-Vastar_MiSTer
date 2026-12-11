@@ -31,8 +31,8 @@ module Vastar_CPU
 
 	output chip_pool_pkg::z80r_i_t [1:0] z80_i,
 	input  chip_pool_pkg::z80r_o_t [1:0] z80_o,
-	output chip_pool_pkg::ayr_i_t        ay_0_i,
-	input  chip_pool_pkg::ayio_o_t       ay_0_o,
+	output chip_pool_pkg::ay8910_i_t     ay_0_i,
+	input  chip_pool_pkg::ay8910_o_t     ay_0_o,
 
 	output [14:0] main_rom_a,
 	input   [7:0] main_rom_d,
@@ -58,8 +58,8 @@ module Vastar_CPU
 	output  [5:0] ovg_prom_a,
 	input   [7:0] ovg_prom_d,
 
-	output ram_pool_pkg::pram_i_t [6:0] pr_i,
-	input  ram_pool_pkg::pram_o_t [6:0] pr_o
+	output ram_pool_pkg::pram_i_t [9:0] pr_i,
+	input  ram_pool_pkg::pram_o_t [9:0] pr_o
 );
 
 // dot clock, htotal wrap, hsync window and page flip are coupled: change them together
@@ -193,6 +193,7 @@ assign sub_rom_D = sub_rom_d;
 ram_pool_pkg::pram_i_t [3:0] vs_pr_i;
 ram_pool_pkg::pram_i_t [2:0] ovg_pr_i;
 ram_pool_pkg::pram_i_t       z_pr_i;
+ram_pool_pkg::pram_i_t       ovg_lb_i, vs_spr_i;
 assign pr_i[0] = ovg ? ovg_pr_i[0] : vs_pr_i[0];
 assign pr_i[1] = ovg ? ovg_pr_i[1] : vs_pr_i[1];
 assign pr_i[2] = ovg ? ovg_pr_i[2] : vs_pr_i[2];
@@ -300,11 +301,17 @@ always_ff @(posedge clk_49m) begin
 end
 
 wire [7:0] ay_dout;
-wire [9:0] ay_sound;
-assign ay_0_i.rst_n = reset; assign ay_0_i.ce = cen_ay; assign ay_0_i.bdir = cs2_ay_addr | cs2_ay_wr; assign ay_0_i.bc1 = cs2_ay_addr | cs2_ay_rd;
-assign ay_0_i.din = cpu2_Dout; assign ay_0_i.ioa_in = dip_sw[7:0]; assign ay_0_i.iob_in = dip_sw[15:8];
-assign ay_dout = ay_0_o.dout; assign ay_sound = ay_0_o.sound; assign ay_ioa = ay_0_o.ioa_out;
-assign sound = {1'b0, ay_sound, 5'd0};
+assign ay_0_i.rst = ~reset; assign ay_0_i.ce = cen_ay; assign ay_0_i.sel = 1'b1; assign ay_0_i.bc2 = 1'b1;
+assign ay_0_i.bdir = cs2_ay_addr | cs2_ay_wr; assign ay_0_i.bc1 = cs2_ay_addr | cs2_ay_rd;
+assign ay_0_i.din = cpu2_Dout; assign ay_0_i.ioa_in = dip_sw[7:0]; assign ay_0_i.iob_in = dip_sw[15:8]; assign ay_0_i.ym = 1'b0;
+assign ay_dout = ay_0_o.dout; assign ay_ioa = ay_0_o.ioa_out;
+
+// DC blocker: the AY's legacy output curve sits at mix = -12288 with every channel off (reset value = that idle level, no start-up step).
+// Route level 0.5: ay_x >>> 1
+reg  signed [32:0] ay_dc = -33'sd402653184;
+wire signed [17:0] ay_x  = $signed(ay_0_o.mix) - ay_dc[32:15];
+always @(posedge clk_49m) if (!reset) ay_dc <= -33'sd402653184; else if (cen_ay) ay_dc <= ay_dc + 33'(ay_x);
+assign sound = 16'(ay_x >>> 1);
 
 wire [7:0] cpu2_Din = (~cpu2_IORQ_n) ? (cs2_ay_rd ? ay_dout : 8'hFF) :
                       cs2_rom ? sub_rom_D : cs2_shared ? shared_ram_D_cpu2 : cs2_zram ? zram2_D : cs2_zlat ? z_lat0 :
@@ -345,14 +352,21 @@ assign prom_b_D = prom_b_d;
 assign prom_unk_a = 8'd0;
 assign prom_unk_D = prom_unk_d;
 
-reg [7:0] fg_lb_0  [0:255];
-reg [7:0] fg_lb_1  [0:255];
-reg [7:0] bg0_lb_0 [0:255];
-reg [7:0] bg0_lb_1 [0:255];
-reg [7:0] bg1_lb_0 [0:255];
-reg [7:0] bg1_lb_1 [0:255];
-reg [7:0] spr_lb_0 [0:255];
-reg [7:0] spr_lb_1 [0:255];
+// Line buffers (two pages each) live in the dispatcher's RAM pool: FG / BG0 / BG1 = pr 7 / 8 / 9, sprites = pr 6
+// (shared with the OVG-40c line buffer; one board runs at a time). Render writes page lb_page on port A, the display
+// reads page ~lb_page on port B (one clock to q, inside the 8-clock pixel).
+// Tile layers: the DRAW state hands its 8 pixels to this writer, which writes one a clock (lbw_n counts down).
+reg [63:0] lbw_d;
+reg  [7:0] lbw_x;
+reg        lbw_pg;
+reg  [1:0] lbw_layer;
+reg  [3:0] lbw_n;
+wire [2:0] lbw_k = 3'd0 - lbw_n[2:0];                  // 8 -> 0, 7 -> 1, ... 1 -> 7
+// Sprites: taken bit per pixel and page (cleared in one clock at S_SPR_INIT; the first sprite pixel wins)
+reg [255:0] occ0, occ1;
+reg        spr_we;
+reg  [8:0] spr_waddr;
+reg  [7:0] spr_wd;
 
 reg lb_page;
 
@@ -405,10 +419,15 @@ wire [2:0] rx_fine = rx[2:0];
 reg wait_cycle;
 
 always_ff @(posedge clk_49m) begin
+	if (lbw_n != 4'd0) lbw_n <= lbw_n - 4'd1;
+	spr_we <= 1'b0;
 	if (!reset) begin
 		rstate <= S_IDLE;
 		rx <= 0;
 		wait_cycle <= 0;
+		lbw_n <= 4'd0;
+		occ0 <= '0;
+		occ1 <= '0;
 	end else if (rstate == S_IDLE) begin
 		wait_cycle <= 0;
 		if (cen_pix && base_h_cnt == 9'd0 && v_cnt_rot >= 9'd15 && v_cnt_rot < 9'd241) begin
@@ -464,45 +483,25 @@ always_ff @(posedge clk_49m) begin
 				ba = r_byte_a;
 				bb = fgtile_D;
 				if (r_flipx) begin
-					if (lb_page) begin
-						fg_lb_1[rx+7] <= {r_color, ba[7], ba[3]};
-						fg_lb_1[rx+6] <= {r_color, ba[6], ba[2]};
-						fg_lb_1[rx+5] <= {r_color, ba[5], ba[1]};
-						fg_lb_1[rx+4] <= {r_color, ba[4], ba[0]};
-						fg_lb_1[rx+3] <= {r_color, bb[7], bb[3]};
-						fg_lb_1[rx+2] <= {r_color, bb[6], bb[2]};
-						fg_lb_1[rx+1] <= {r_color, bb[5], bb[1]};
-						fg_lb_1[rx+0] <= {r_color, bb[4], bb[0]};
-					end else begin
-						fg_lb_0[rx+7] <= {r_color, ba[7], ba[3]};
-						fg_lb_0[rx+6] <= {r_color, ba[6], ba[2]};
-						fg_lb_0[rx+5] <= {r_color, ba[5], ba[1]};
-						fg_lb_0[rx+4] <= {r_color, ba[4], ba[0]};
-						fg_lb_0[rx+3] <= {r_color, bb[7], bb[3]};
-						fg_lb_0[rx+2] <= {r_color, bb[6], bb[2]};
-						fg_lb_0[rx+1] <= {r_color, bb[5], bb[1]};
-						fg_lb_0[rx+0] <= {r_color, bb[4], bb[0]};
-					end
+					lbw_d[56 +: 8] <= {r_color, ba[7], ba[3]};
+					lbw_d[48 +: 8] <= {r_color, ba[6], ba[2]};
+					lbw_d[40 +: 8] <= {r_color, ba[5], ba[1]};
+					lbw_d[32 +: 8] <= {r_color, ba[4], ba[0]};
+					lbw_d[24 +: 8] <= {r_color, bb[7], bb[3]};
+					lbw_d[16 +: 8] <= {r_color, bb[6], bb[2]};
+					lbw_d[8 +: 8] <= {r_color, bb[5], bb[1]};
+					lbw_d[0 +: 8] <= {r_color, bb[4], bb[0]};
+					lbw_x <= rx[7:0]; lbw_pg <= lb_page; lbw_layer <= 2'd0; lbw_n <= 4'd8;
 				end else begin
-					if (lb_page) begin
-						fg_lb_1[rx+7] <= {r_color, bb[4], bb[0]};
-						fg_lb_1[rx+6] <= {r_color, bb[5], bb[1]};
-						fg_lb_1[rx+5] <= {r_color, bb[6], bb[2]};
-						fg_lb_1[rx+4] <= {r_color, bb[7], bb[3]};
-						fg_lb_1[rx+3] <= {r_color, ba[4], ba[0]};
-						fg_lb_1[rx+2] <= {r_color, ba[5], ba[1]};
-						fg_lb_1[rx+1] <= {r_color, ba[6], ba[2]};
-						fg_lb_1[rx+0] <= {r_color, ba[7], ba[3]};
-					end else begin
-						fg_lb_0[rx+7] <= {r_color, bb[4], bb[0]};
-						fg_lb_0[rx+6] <= {r_color, bb[5], bb[1]};
-						fg_lb_0[rx+5] <= {r_color, bb[6], bb[2]};
-						fg_lb_0[rx+4] <= {r_color, bb[7], bb[3]};
-						fg_lb_0[rx+3] <= {r_color, ba[4], ba[0]};
-						fg_lb_0[rx+2] <= {r_color, ba[5], ba[1]};
-						fg_lb_0[rx+1] <= {r_color, ba[6], ba[2]};
-						fg_lb_0[rx+0] <= {r_color, ba[7], ba[3]};
-					end
+					lbw_d[56 +: 8] <= {r_color, bb[4], bb[0]};
+					lbw_d[48 +: 8] <= {r_color, bb[5], bb[1]};
+					lbw_d[40 +: 8] <= {r_color, bb[6], bb[2]};
+					lbw_d[32 +: 8] <= {r_color, bb[7], bb[3]};
+					lbw_d[24 +: 8] <= {r_color, ba[4], ba[0]};
+					lbw_d[16 +: 8] <= {r_color, ba[5], ba[1]};
+					lbw_d[8 +: 8] <= {r_color, ba[6], ba[2]};
+					lbw_d[0 +: 8] <= {r_color, ba[7], ba[3]};
+					lbw_x <= rx[7:0]; lbw_pg <= lb_page; lbw_layer <= 2'd0; lbw_n <= 4'd8;
 				end
 			end
 			rx <= rx + 9'd8;
@@ -574,45 +573,25 @@ always_ff @(posedge clk_49m) begin
 				ba = r_byte_a;
 				bb = bgtile0_D;
 				if (r_flipx) begin
-					if (lb_page) begin
-						bg0_lb_1[rx+7] <= {r_color, ba[7], ba[3]};
-						bg0_lb_1[rx+6] <= {r_color, ba[6], ba[2]};
-						bg0_lb_1[rx+5] <= {r_color, ba[5], ba[1]};
-						bg0_lb_1[rx+4] <= {r_color, ba[4], ba[0]};
-						bg0_lb_1[rx+3] <= {r_color, bb[7], bb[3]};
-						bg0_lb_1[rx+2] <= {r_color, bb[6], bb[2]};
-						bg0_lb_1[rx+1] <= {r_color, bb[5], bb[1]};
-						bg0_lb_1[rx+0] <= {r_color, bb[4], bb[0]};
-					end else begin
-						bg0_lb_0[rx+7] <= {r_color, ba[7], ba[3]};
-						bg0_lb_0[rx+6] <= {r_color, ba[6], ba[2]};
-						bg0_lb_0[rx+5] <= {r_color, ba[5], ba[1]};
-						bg0_lb_0[rx+4] <= {r_color, ba[4], ba[0]};
-						bg0_lb_0[rx+3] <= {r_color, bb[7], bb[3]};
-						bg0_lb_0[rx+2] <= {r_color, bb[6], bb[2]};
-						bg0_lb_0[rx+1] <= {r_color, bb[5], bb[1]};
-						bg0_lb_0[rx+0] <= {r_color, bb[4], bb[0]};
-					end
+					lbw_d[56 +: 8] <= {r_color, ba[7], ba[3]};
+					lbw_d[48 +: 8] <= {r_color, ba[6], ba[2]};
+					lbw_d[40 +: 8] <= {r_color, ba[5], ba[1]};
+					lbw_d[32 +: 8] <= {r_color, ba[4], ba[0]};
+					lbw_d[24 +: 8] <= {r_color, bb[7], bb[3]};
+					lbw_d[16 +: 8] <= {r_color, bb[6], bb[2]};
+					lbw_d[8 +: 8] <= {r_color, bb[5], bb[1]};
+					lbw_d[0 +: 8] <= {r_color, bb[4], bb[0]};
+					lbw_x <= rx[7:0]; lbw_pg <= lb_page; lbw_layer <= 2'd1; lbw_n <= 4'd8;
 				end else begin
-					if (lb_page) begin
-						bg0_lb_1[rx+7] <= {r_color, bb[4], bb[0]};
-						bg0_lb_1[rx+6] <= {r_color, bb[5], bb[1]};
-						bg0_lb_1[rx+5] <= {r_color, bb[6], bb[2]};
-						bg0_lb_1[rx+4] <= {r_color, bb[7], bb[3]};
-						bg0_lb_1[rx+3] <= {r_color, ba[4], ba[0]};
-						bg0_lb_1[rx+2] <= {r_color, ba[5], ba[1]};
-						bg0_lb_1[rx+1] <= {r_color, ba[6], ba[2]};
-						bg0_lb_1[rx+0] <= {r_color, ba[7], ba[3]};
-					end else begin
-						bg0_lb_0[rx+7] <= {r_color, bb[4], bb[0]};
-						bg0_lb_0[rx+6] <= {r_color, bb[5], bb[1]};
-						bg0_lb_0[rx+5] <= {r_color, bb[6], bb[2]};
-						bg0_lb_0[rx+4] <= {r_color, bb[7], bb[3]};
-						bg0_lb_0[rx+3] <= {r_color, ba[4], ba[0]};
-						bg0_lb_0[rx+2] <= {r_color, ba[5], ba[1]};
-						bg0_lb_0[rx+1] <= {r_color, ba[6], ba[2]};
-						bg0_lb_0[rx+0] <= {r_color, ba[7], ba[3]};
-					end
+					lbw_d[56 +: 8] <= {r_color, bb[4], bb[0]};
+					lbw_d[48 +: 8] <= {r_color, bb[5], bb[1]};
+					lbw_d[40 +: 8] <= {r_color, bb[6], bb[2]};
+					lbw_d[32 +: 8] <= {r_color, bb[7], bb[3]};
+					lbw_d[24 +: 8] <= {r_color, ba[4], ba[0]};
+					lbw_d[16 +: 8] <= {r_color, ba[5], ba[1]};
+					lbw_d[8 +: 8] <= {r_color, ba[6], ba[2]};
+					lbw_d[0 +: 8] <= {r_color, ba[7], ba[3]};
+					lbw_x <= rx[7:0]; lbw_pg <= lb_page; lbw_layer <= 2'd1; lbw_n <= 4'd8;
 				end
 			end
 			rx <= rx + 9'd8;
@@ -684,45 +663,25 @@ always_ff @(posedge clk_49m) begin
 				ba = r_byte_a;
 				bb = bgtile1_D;
 				if (r_flipx) begin
-					if (lb_page) begin
-						bg1_lb_1[rx+7] <= {r_color, ba[7], ba[3]};
-						bg1_lb_1[rx+6] <= {r_color, ba[6], ba[2]};
-						bg1_lb_1[rx+5] <= {r_color, ba[5], ba[1]};
-						bg1_lb_1[rx+4] <= {r_color, ba[4], ba[0]};
-						bg1_lb_1[rx+3] <= {r_color, bb[7], bb[3]};
-						bg1_lb_1[rx+2] <= {r_color, bb[6], bb[2]};
-						bg1_lb_1[rx+1] <= {r_color, bb[5], bb[1]};
-						bg1_lb_1[rx+0] <= {r_color, bb[4], bb[0]};
-					end else begin
-						bg1_lb_0[rx+7] <= {r_color, ba[7], ba[3]};
-						bg1_lb_0[rx+6] <= {r_color, ba[6], ba[2]};
-						bg1_lb_0[rx+5] <= {r_color, ba[5], ba[1]};
-						bg1_lb_0[rx+4] <= {r_color, ba[4], ba[0]};
-						bg1_lb_0[rx+3] <= {r_color, bb[7], bb[3]};
-						bg1_lb_0[rx+2] <= {r_color, bb[6], bb[2]};
-						bg1_lb_0[rx+1] <= {r_color, bb[5], bb[1]};
-						bg1_lb_0[rx+0] <= {r_color, bb[4], bb[0]};
-					end
+					lbw_d[56 +: 8] <= {r_color, ba[7], ba[3]};
+					lbw_d[48 +: 8] <= {r_color, ba[6], ba[2]};
+					lbw_d[40 +: 8] <= {r_color, ba[5], ba[1]};
+					lbw_d[32 +: 8] <= {r_color, ba[4], ba[0]};
+					lbw_d[24 +: 8] <= {r_color, bb[7], bb[3]};
+					lbw_d[16 +: 8] <= {r_color, bb[6], bb[2]};
+					lbw_d[8 +: 8] <= {r_color, bb[5], bb[1]};
+					lbw_d[0 +: 8] <= {r_color, bb[4], bb[0]};
+					lbw_x <= rx[7:0]; lbw_pg <= lb_page; lbw_layer <= 2'd2; lbw_n <= 4'd8;
 				end else begin
-					if (lb_page) begin
-						bg1_lb_1[rx+7] <= {r_color, bb[4], bb[0]};
-						bg1_lb_1[rx+6] <= {r_color, bb[5], bb[1]};
-						bg1_lb_1[rx+5] <= {r_color, bb[6], bb[2]};
-						bg1_lb_1[rx+4] <= {r_color, bb[7], bb[3]};
-						bg1_lb_1[rx+3] <= {r_color, ba[4], ba[0]};
-						bg1_lb_1[rx+2] <= {r_color, ba[5], ba[1]};
-						bg1_lb_1[rx+1] <= {r_color, ba[6], ba[2]};
-						bg1_lb_1[rx+0] <= {r_color, ba[7], ba[3]};
-					end else begin
-						bg1_lb_0[rx+7] <= {r_color, bb[4], bb[0]};
-						bg1_lb_0[rx+6] <= {r_color, bb[5], bb[1]};
-						bg1_lb_0[rx+5] <= {r_color, bb[6], bb[2]};
-						bg1_lb_0[rx+4] <= {r_color, bb[7], bb[3]};
-						bg1_lb_0[rx+3] <= {r_color, ba[4], ba[0]};
-						bg1_lb_0[rx+2] <= {r_color, ba[5], ba[1]};
-						bg1_lb_0[rx+1] <= {r_color, ba[6], ba[2]};
-						bg1_lb_0[rx+0] <= {r_color, ba[7], ba[3]};
-					end
+					lbw_d[56 +: 8] <= {r_color, bb[4], bb[0]};
+					lbw_d[48 +: 8] <= {r_color, bb[5], bb[1]};
+					lbw_d[40 +: 8] <= {r_color, bb[6], bb[2]};
+					lbw_d[32 +: 8] <= {r_color, bb[7], bb[3]};
+					lbw_d[24 +: 8] <= {r_color, ba[4], ba[0]};
+					lbw_d[16 +: 8] <= {r_color, ba[5], ba[1]};
+					lbw_d[8 +: 8] <= {r_color, ba[6], ba[2]};
+					lbw_d[0 +: 8] <= {r_color, ba[7], ba[3]};
+					lbw_x <= rx[7:0]; lbw_pg <= lb_page; lbw_layer <= 2'd2; lbw_n <= 4'd8;
 				end
 			end
 			rx <= rx + 9'd8;
@@ -734,11 +693,8 @@ always_ff @(posedge clk_49m) begin
 		end
 
 		S_SPR_INIT: begin
-			if (lb_page) begin
-				for (integer i = 0; i < 256; i = i + 1) spr_lb_1[i] <= 8'd0;
-			end else begin
-				for (integer i = 0; i < 256; i = i + 1) spr_lb_0[i] <= 8'd0;
-			end
+			if (lb_page) occ1 <= '0;
+			else         occ0 <= '0;
 			spr_idx <= 0;
 			spr_state <= 0;
 			rstate <= S_SPR_RUN;
@@ -865,12 +821,12 @@ always_ff @(posedge clk_49m) begin
 					bx = spr_flipx ? spr_col[1:0] : (3'd3 - spr_col[1:0]);
 					pval = {spr_byte_a[bx + 4], spr_byte_a[bx]};
 					xpos = rot_flip ? ((8'd240 - spr_x) + {4'd0, spr_col}) : (spr_x + {4'd0, spr_col});
-					if (lb_page) begin
-						if (pval != 2'd0 && spr_lb_1[xpos] == 8'd0)
-							spr_lb_1[xpos] <= {spr_color, pval};
-					end else begin
-						if (pval != 2'd0 && spr_lb_0[xpos] == 8'd0)
-							spr_lb_0[xpos] <= {spr_color, pval};
+					if (pval != 2'd0 && !(lb_page ? occ1[xpos] : occ0[xpos])) begin
+						if (lb_page) occ1[xpos] <= 1'b1;
+						else         occ0[xpos] <= 1'b1;
+						spr_we <= 1'b1;
+						spr_waddr <= {lb_page, xpos};
+						spr_wd <= {spr_color, pval};
 					end
 				end
 				if (spr_col == 4'd15) begin
@@ -910,10 +866,26 @@ always_ff @(posedge clk_49m) begin
 end
 
 wire [7:0] disp_x = 8'd255 - h_cnt_rot[7:0];
-wire [7:0] fg_pix  = lb_page ? fg_lb_0[disp_x]  : fg_lb_1[disp_x];
-wire [7:0] bg0_pix = lb_page ? bg0_lb_0[disp_x] : bg0_lb_1[disp_x];
-wire [7:0] bg1_pix = lb_page ? bg1_lb_0[disp_x] : bg1_lb_1[disp_x];
-wire [7:0] spr_pix = lb_page ? spr_lb_0[disp_x] : spr_lb_1[disp_x];
+reg spr_vis;
+always_ff @(posedge clk_49m) spr_vis <= lb_page ? occ0[disp_x] : occ1[disp_x];
+wire [7:0] fg_pix  = pr_o[7].b_q;
+wire [7:0] bg0_pix = pr_o[8].b_q;
+wire [7:0] bg1_pix = pr_o[9].b_q;
+wire [7:0] spr_pix = spr_vis ? pr_o[6].b_q : 8'd0;
+
+// line buffers in the pool: port A = render page writes, port B = display page reads
+wire [8:0] lbw_a  = {lbw_pg, lbw_x + {5'd0, lbw_k}};
+wire [7:0] lbw_q  = lbw_d[{lbw_k, 3'b000} +: 8];
+wire [8:0] lbd_a  = {~lb_page, disp_x};
+assign pr_i[6] = ovg ? ovg_lb_i : vs_spr_i;
+assign vs_spr_i.a_addr = {7'd0, spr_waddr}; assign vs_spr_i.a_d = spr_wd; assign vs_spr_i.a_we = spr_we;
+assign vs_spr_i.b_addr = {7'd0, lbd_a};    assign vs_spr_i.b_d = 8'd0;   assign vs_spr_i.b_we = 1'b0;
+assign pr_i[7].a_addr = {7'd0, lbw_a}; assign pr_i[7].a_d = lbw_q; assign pr_i[7].a_we = lbw_n != 4'd0 && lbw_layer == 2'd0;
+assign pr_i[7].b_addr = {7'd0, lbd_a}; assign pr_i[7].b_d = 8'd0;  assign pr_i[7].b_we = 1'b0;
+assign pr_i[8].a_addr = {7'd0, lbw_a}; assign pr_i[8].a_d = lbw_q; assign pr_i[8].a_we = lbw_n != 4'd0 && lbw_layer == 2'd1;
+assign pr_i[8].b_addr = {7'd0, lbd_a}; assign pr_i[8].b_d = 8'd0;  assign pr_i[8].b_we = 1'b0;
+assign pr_i[9].a_addr = {7'd0, lbw_a}; assign pr_i[9].a_d = lbw_q; assign pr_i[9].a_we = lbw_n != 4'd0 && lbw_layer == 2'd2;
+assign pr_i[9].b_addr = {7'd0, lbd_a}; assign pr_i[9].b_d = 8'd0;  assign pr_i[9].b_we = 1'b0;
 
 wire fg_opaque  = (fg_pix[1:0]  != 2'd0);
 wire bg0_opaque = (bg0_pix[1:0] != 2'd0);
@@ -985,7 +957,7 @@ Vastar_OVG40C ovg_pcb
 	.green(ovg_g),
 	.blue(ovg_b),
 	.gfx_rom_a(ovg_gfx_a), .gfx_rom_d(ovg_gfx_d), .prom_a(ovg_prom_a), .prom_d(ovg_prom_d),
-	.obj_i(ovg_pr_i[0]), .fg_i(ovg_pr_i[1]), .bg_i(ovg_pr_i[2]), .lb_i(pr_i[6]),
+	.obj_i(ovg_pr_i[0]), .fg_i(ovg_pr_i[1]), .bg_i(ovg_pr_i[2]), .lb_i(ovg_lb_i),
 	.obj_o(pr_o[0]), .fg_o(pr_o[1]), .bg_o(pr_o[2]), .lb_o(pr_o[6])
 );
 

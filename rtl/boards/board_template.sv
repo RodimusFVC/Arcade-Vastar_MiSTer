@@ -3,8 +3,8 @@
 //  Copyright (C) 2026 Rodimus
 //
 //  Boards never instantiate a CPU, sound chip, ROM store or board RAM. They live ONCE in the dispatcher
-//  rtl/vastar_dispatcher.sv: Z80s z80_0 (main) / z80_1 (sub / audio) on z80r_* buses, AY-3-8910 ay_0 (ayr_i_t /
-//  ayio_o_t), the ROM blocks (program, sub program, fg / bg tiles, sprites, colour PROMs, OVG-40c gfx + PROMs; loaded by
+//  rtl/vastar_dispatcher.sv: Z80s z80_0 (main) / z80_1 (sub / audio) on z80r_* buses, AY-3-8910 ay_0 (ay8910_i_t /
+//  ay8910_o_t), the ROM blocks (program, sub program, fg / bg tiles, sprites, colour PROMs, OVG-40c gfx + PROMs; loaded by
 //  ioctl index 0 address through rtl/ram_rom/rom_loader.sv) and the board RAM pool pr 0-6 (4K x 3, 2K, 256, 1K, 512;
 //  ram_pool_pkg). The CPU board rtl/boards/vastar/Vastar_CPU.sv carries the OVG-40c video board and drives every pool
 //  port.
@@ -24,8 +24,8 @@ module board_template
 
     output chip_pool_pkg::z80r_i_t [1:0] z80_i,
     input  chip_pool_pkg::z80r_o_t [1:0] z80_o,
-    output chip_pool_pkg::ayr_i_t        ay_0_i,
-    input  chip_pool_pkg::ayio_o_t       ay_0_o,
+    output chip_pool_pkg::ay8910_i_t     ay_0_i,
+    input  chip_pool_pkg::ay8910_o_t     ay_0_o,
 
     output logic [14:0] main_rom_a,     // shared ROM block read port
     input  logic  [7:0] main_rom_d,
