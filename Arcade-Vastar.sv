@@ -62,12 +62,14 @@ assign BUTTONS = 0;
 wire [1:0] ar = status[14:13];
 
 // Game-ID block (MRA index 1, tools/gen_mra.py): byte 0 board config ([0] rot_flip, [1] OVG-40c video board,
-// [2] Zodiack board, [3] Percussor board, [4] horizontal), 1 flags ([0] 4-way), 4-9 port idle levels, 10-15 DIP
+// [2] Zodiack board, [3] Percussor board, [4] horizontal, [5] Marine Boy board), 1 flags ([0] 4-way), 3 flags2
+// (Marine Boy board: screen variant), 4-9 port idle levels, 10-15 DIP
 // select per port (n = DIP byte n, 0x80 = none), 16-63 input map (one control id per port bit; ports P1 / IN0,
 // P2 / IN1, SYSTEM / DSW0, DSW1, DSW2, unused). A port with a DIP select takes every bit's base level from that
 // DIP byte; a pressed control inverts its bit.
 reg [7:0] core_config = 8'd0;
 reg [7:0] game_flags  = 8'd0;
+reg [7:0] game_flags2 = 8'd0;
 localparam int    NP     = 6;                  // input port slots (tools/gen_mra.py PORTS)
 localparam [24:0] DIP_AT = 25'd4 + NP[24:0];
 localparam [24:0] MAP_AT = DIP_AT + NP[24:0];
@@ -250,6 +252,7 @@ always @(posedge CLK_49M) begin
     if (ioctl_wr && ioctl_index == 8'd1) begin
         if (ioctl_addr == 25'd0) core_config <= ioctl_dout;
         if (ioctl_addr == 25'd1) game_flags  <= ioctl_dout;
+        if (ioctl_addr == 25'd3) game_flags2 <= ioctl_dout;
         if (ioctl_addr >= 25'd4  && ioctl_addr < DIP_AT) port_idle[idle_idx] <= ioctl_dout;
         if (ioctl_addr >= DIP_AT && ioctl_addr < MAP_AT) port_dip[dip_idx]   <= ioctl_dout;
         if (ioctl_addr >= MAP_AT && ioctl_addr < CFG_AT) in_map[map_idx]     <= ioctl_dout[5:0];
@@ -285,26 +288,29 @@ wire rot_flip = core_config[0];
 wire ovg      = core_config[1];
 wire zod      = core_config[2];
 wire percuss  = core_config[3];
+wire mb       = core_config[5];
 
 wire hblank, vblank;
 wire hs, vs;
 wire [4:0] r_out, g_out, b_out;
 
-wire [7:0] r = (r_out[0] ? 8'h19 : 8'h00) + 
+wire [7:0] mb_r, mb_g, mb_b;              // Marine Boy board: 8-bit RGB from its colour PROMs
+wire [7:0] vs_r = (r_out[0] ? 8'h19 : 8'h00) + 
                (r_out[1] ? 8'h24 : 8'h00) + 
                (r_out[2] ? 8'h35 : 8'h00) +
                (r_out[3] ? 8'h40 : 8'h00) + 
                (r_out[4] ? 8'h4D : 8'h00);
-wire [7:0] g = (g_out[0] ? 8'h19 : 8'h00) + 
+wire [7:0] vs_g = (g_out[0] ? 8'h19 : 8'h00) + 
                (g_out[1] ? 8'h24 : 8'h00) + 
                (g_out[2] ? 8'h35 : 8'h00) +
                (g_out[3] ? 8'h40 : 8'h00) + 
                (g_out[4] ? 8'h4D : 8'h00);
-wire [7:0] b = (b_out[0] ? 8'h19 : 8'h00) + 
+wire [7:0] vs_b = (b_out[0] ? 8'h19 : 8'h00) + 
                (b_out[1] ? 8'h24 : 8'h00) + 
                (b_out[2] ? 8'h35 : 8'h00) +
                (b_out[3] ? 8'h40 : 8'h00) + 
                (b_out[4] ? 8'h4D : 8'h00);
+wire [7:0] r = mb ? mb_r : vs_r, g = mb ? mb_g : vs_g, b = mb ? mb_b : vs_b;
 wire ce_pix;
 
 wire rotate_ccw = rot_flip ? 0 : 1;
@@ -343,6 +349,9 @@ vastar_dispatcher vastar_inst
 	.percuss(percuss),
 	.horz(horz),
 	.crt_flip(status[22]),
+	.mb(mb),
+	.flags2(game_flags2),
+	.mb_r(mb_r), .mb_g(mb_g), .mb_b(mb_b),
 
 	.h_center(status[6:3]),
 	.v_center(status[10:7]),

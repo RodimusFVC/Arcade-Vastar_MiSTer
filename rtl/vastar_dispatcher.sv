@@ -1,7 +1,8 @@
 //============================================================================
 //
-//  Vastar dispatcher: ROM load map, shared CPU / sound chip / ROM / RAM pools, and the board
-//  (rtl/boards/vastar/Vastar_CPU.sv, carrying the Zodiack CPU / audio logic and the Orca OVG-40c video board)
+//  Vastar dispatcher: ROM load map, shared CPU / sound chip / ROM / RAM pools, and the boards
+//  (rtl/boards/vastar/Vastar_CPU.sv, carrying the Zodiack CPU / audio logic and the Orca OVG-40c video board;
+//  rtl/boards/marineb/marineb_board.sv, the Orca Marine Boy family, selected by mb)
 //  Copyright (C) 2026 Rodimus
 //
 //  Permission is hereby granted, free of charge, to any person obtaining a
@@ -37,6 +38,9 @@ module vastar_dispatcher
 	input                percuss,
 	input                horz,
 	input                crt_flip,
+	input                mb,                // Marine Boy board (game-ID byte 0 bit 5)
+	input          [7:0] flags2,            // game-ID byte 3: Marine Boy screen variant
+	output         [7:0] mb_r, mb_g, mb_b,  // Marine Boy board RGB (8 bit; the Vastar board's is video_r / g / b)
 
 	output               video_hsync, video_vsync, video_csync,
 	output               video_hblank, video_vblank,
@@ -126,6 +130,11 @@ chip_pool_pkg::ay8910_o_t ay_0_o;
 // ay_0: AY-3-8910 at 18.432 MHz / 12 (ay8910sv; default tables = legacy output, 1K loads; both ports have read callbacks = DIP switches)
 ay8910sv_fleet #(.PORTA_PINS(1'b1), .PORTB_PINS(1'b1)) ay_0 (.clk(clk_49m), .i(ay_0_i), .o(ay_0_o));
 
+// ay_1: Marine Boy board's second AY-3-8912 (Wanted, Battle Cruiser M-12), 1.5 MHz; no port reads
+chip_pool_pkg::ay8910_i_t ay_1_i;
+chip_pool_pkg::ay8910_o_t ay_1_o;
+ay8910sv_fleet ay_1 (.clk(clk_49m), .i(ay_1_i), .o(ay_1_o));
+
 /////////////////////////////  Shared ROM blocks  /////////////////////////////
 
 wire [14:0] main_rom_a;
@@ -181,6 +190,8 @@ assign ovg_prom_d = ovg_prom[ovg_prom_a];
 //   pr 7  512  Vastar FG line buffer (two pages)
 //   pr 8  512  Vastar BG0 line buffer (two pages)
 //   pr 9  512  Vastar BG1 line buffer (two pages)
+// Marine Boy board: pr 0 video RAM 8800 (1K), pr 1 colour RAM 9000 (1K), pr 3 work RAM 8000 (+ hiscore),
+//                   pr 4 Hoccer sprite RAM 8C00 (64), pr 6 line buffer (two pages)
 ram_pool_pkg::pram_i_t [9:0] pr_i;
 ram_pool_pkg::pram_o_t [9:0] pr_o;
 
@@ -215,22 +226,67 @@ dpram_dc #(.widthad_a(9)) pr_9 (
 	.clock_a(clk_49m), .address_a(pr_i[9].a_addr[8:0]), .data_a(pr_i[9].a_d), .wren_a(pr_i[9].a_we), .q_a(pr_o[9].a_q),
 	.clock_b(clk_49m), .address_b(pr_i[9].b_addr[8:0]), .data_b(pr_i[9].b_d), .wren_b(pr_i[9].b_we), .q_b(pr_o[9].b_q));
 
-/////////////////////////////  Board  /////////////////////////////
+/////////////////////////////  Boards  /////////////////////////////
+// Only the selected board leaves reset; it owns z80_0, ay_0, the ROM read ports and the RAM pool.
+
+chip_pool_pkg::z80r_i_t [1:0] vs_z80_i;
+chip_pool_pkg::z80r_i_t       mb_z80_i;
+chip_pool_pkg::ay8910_i_t     vs_ay_0_i, mb_ay_0_i;
+ram_pool_pkg::pram_i_t  [9:0] vs_pr_i, mb_pr_i;
+wire [14:0] vs_main_rom_a, mb_main_rom_a;
+wire [12:0] vs_bgtile0_rom_a, vs_bgtile1_rom_a, vs_sprite_rom_a, mb_tile_rom_a, mb_spr_rom_a;
+wire  [7:0] vs_prom_a, mb_prom_a;
+wire        vs_hsync, vs_vsync, vs_hblank, vs_vblank, vs_ce_pix, mb_hsync, mb_vsync, mb_hblank, mb_vblank, mb_ce_pix;
+wire signed [15:0] vs_sound, mb_sound;
+wire  [7:0] vs_hs_data_out, mb_hs_data_out;
+
+assign z80_i[0] = mb ? mb_z80_i : vs_z80_i[0];
+assign z80_i[1] = vs_z80_i[1];
+assign ay_0_i   = mb ? mb_ay_0_i : vs_ay_0_i;
+assign pr_i     = mb ? mb_pr_i : vs_pr_i;
+assign main_rom_a    = mb ? mb_main_rom_a : vs_main_rom_a;
+// Marine Boy tiles: 0x10000 = bgtile_rom1 (low 8K), 0x12000 = bgtile_rom0 (high 8K); sprites: planes in the two sprite blocks
+assign bgtile0_rom_a = mb ? mb_tile_rom_a : vs_bgtile0_rom_a;
+assign bgtile1_rom_a = mb ? mb_tile_rom_a : vs_bgtile1_rom_a;
+assign sprite_rom_a  = mb ? mb_spr_rom_a  : vs_sprite_rom_a;
+assign prom_a        = mb ? mb_prom_a     : vs_prom_a;
+assign video_hsync  = mb ? mb_hsync  : vs_hsync;
+assign video_vsync  = mb ? mb_vsync  : vs_vsync;
+assign video_hblank = mb ? mb_hblank : vs_hblank;
+assign video_vblank = mb ? mb_vblank : vs_vblank;
+assign ce_pix       = mb ? mb_ce_pix : vs_ce_pix;
+assign sound        = mb ? mb_sound  : vs_sound;
+assign hs_data_out  = mb ? mb_hs_data_out : vs_hs_data_out;
+
+marineb_board mb_pcb
+(
+	.clk(clk_49m), .reset(reset & mb), .pause(pause), .flags2(flags2), .in_ports(in_ports), .crt_flip(crt_flip),
+	.h_center(h_center), .v_center(v_center),
+	.video_r(mb_r), .video_g(mb_g), .video_b(mb_b), .video_hsync(mb_hsync), .video_vsync(mb_vsync),
+	.video_hblank(mb_hblank), .video_vblank(mb_vblank), .ce_pix(mb_ce_pix), .sound(mb_sound),
+	.hs_address(hs_address), .hs_data_in(hs_data_in), .hs_data_out(mb_hs_data_out), .hs_write(hs_write & mb),
+	.z80_i(mb_z80_i), .z80_o(z80_o[0]), .ay_0_i(mb_ay_0_i), .ay_0_o(ay_0_o), .ay_1_i(ay_1_i), .ay_1_o(ay_1_o),
+	.main_rom_a(mb_main_rom_a), .main_rom_d(main_rom_d),
+	.tile_rom_a(mb_tile_rom_a), .tile_lo_d(bgtile1_rom_d), .tile_hi_d(bgtile0_rom_d),
+	.spr_rom_a(mb_spr_rom_a), .spr0_d(sprite0_rom_d), .spr1_d(sprite1_rom_d),
+	.prom_a(mb_prom_a), .prom_1_d(prom_r_d), .prom_2_d(prom_g_d),
+	.pr_i(mb_pr_i), .pr_o(pr_o)
+);
 
 Vastar_CPU main_pcb
 (
-	.reset(reset),
+	.reset(reset & ~mb),
 	.clk_49m(clk_49m),
 
 	.red(video_r),
 	.green(video_g),
 	.blue(video_b),
-	.video_hsync(video_hsync),
-	.video_vsync(video_vsync),
+	.video_hsync(vs_hsync),
+	.video_vsync(vs_vsync),
 	.video_csync(video_csync),
-	.video_hblank(video_hblank),
-	.video_vblank(video_vblank),
-	.ce_pix(ce_pix),
+	.video_hblank(vs_hblank),
+	.video_vblank(vs_vblank),
+	.ce_pix(vs_ce_pix),
 
 	.in_ports(in_ports),
 
@@ -241,7 +297,7 @@ Vastar_CPU main_pcb
 	.horz(horz),
 	.crt_flip(crt_flip),
 
-	.sound(sound),
+	.sound(vs_sound),
 
 	.h_center(h_center),
 	.v_center(v_center),
@@ -249,18 +305,18 @@ Vastar_CPU main_pcb
 	.pause(pause),
 
 	.hs_address(hs_address),
-	.hs_data_out(hs_data_out),
+	.hs_data_out(vs_hs_data_out),
 	.hs_data_in(hs_data_in),
-	.hs_write(hs_write),
+	.hs_write(hs_write & ~mb),
 
-	.z80_i(z80_i), .z80_o(z80_o), .ay_0_i(ay_0_i), .ay_0_o(ay_0_o),
-	.main_rom_a(main_rom_a), .main_rom_d(main_rom_d), .sub_rom_a(sub_rom_a), .sub_rom_d(sub_rom_d),
-	.fgtile_rom_a(fgtile_rom_a), .fgtile_rom_d(fgtile_rom_d), .bgtile0_rom_a(bgtile0_rom_a), .bgtile0_rom_d(bgtile0_rom_d),
-	.bgtile1_rom_a(bgtile1_rom_a), .bgtile1_rom_d(bgtile1_rom_d), .sprite_rom_a(sprite_rom_a),
-	.sprite0_rom_d(sprite0_rom_d), .sprite1_rom_d(sprite1_rom_d), .prom_a(prom_a), .prom_r_d(prom_r_d),
+	.z80_i(vs_z80_i), .z80_o(z80_o), .ay_0_i(vs_ay_0_i), .ay_0_o(ay_0_o),
+	.main_rom_a(vs_main_rom_a), .main_rom_d(main_rom_d), .sub_rom_a(sub_rom_a), .sub_rom_d(sub_rom_d),
+	.fgtile_rom_a(fgtile_rom_a), .fgtile_rom_d(fgtile_rom_d), .bgtile0_rom_a(vs_bgtile0_rom_a), .bgtile0_rom_d(bgtile0_rom_d),
+	.bgtile1_rom_a(vs_bgtile1_rom_a), .bgtile1_rom_d(bgtile1_rom_d), .sprite_rom_a(vs_sprite_rom_a),
+	.sprite0_rom_d(sprite0_rom_d), .sprite1_rom_d(sprite1_rom_d), .prom_a(vs_prom_a), .prom_r_d(prom_r_d),
 	.prom_g_d(prom_g_d), .prom_b_d(prom_b_d), .prom_unk_a(prom_unk_a), .prom_unk_d(prom_unk_d), .ovg_gfx_a(ovg_gfx_a), .ovg_gfx_d(ovg_gfx_d),
 	.ovg_prom_a(ovg_prom_a), .ovg_prom_d(ovg_prom_d),
-	.pr_i(pr_i), .pr_o(pr_o)
+	.pr_i(vs_pr_i), .pr_o(pr_o)
 );
 
 endmodule
