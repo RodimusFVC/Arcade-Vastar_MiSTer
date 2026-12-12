@@ -61,6 +61,17 @@
         <part crc="9abfdf40" name="moguchan.2b"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            04 C9 20 00 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 5E DA 00 06 00 00
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="6"></nvram>
+
     <remark>Mogu Chan (Bootleg?) (Orca (Eastern Commerce Inc. License))</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>

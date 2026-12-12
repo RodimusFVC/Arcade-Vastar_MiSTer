@@ -72,11 +72,18 @@
         <part>
             00 00 FF FF 00 FF 00 02 00 02 00 01 11 11 00 00
             00 00 F3 80 00 45 00 15
+            00 00 CD 9E 00 01 00 00
+            00 00 CD BE 00 01 00 00
+            00 00 CD DE 00 01 03 03
+            00 00 CD FE 00 01 01 01
+            00 00 CE 1E 00 01 01 01
+            00 00 CE 3E 00 01 01 01
+            00 00 CE 5E 00 01 01 01
         </part>
     </rom>
     <!-- Index 4: NVRAM -->
     <rom index="4"></rom>
-    <nvram index="4" size="69"></nvram>
+    <nvram index="4" size="76"></nvram>
 
     <remark>Planet Probe (Prototype?) (Crux / Kyugo?)</remark>
     <mratimestamp>20261211000000</mratimestamp>

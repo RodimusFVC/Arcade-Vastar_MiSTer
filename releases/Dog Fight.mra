@@ -68,6 +68,24 @@
         <part crc="596ae457" name="mmi6331.2b"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            07 BC 00 00 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 58 7E 00 82 20 FF
+            00 00 B2 DF 00 01 24 24
+            00 00 B2 FF 00 01 24 24
+            00 00 B3 1F 00 01 03 03
+            00 00 B3 3F 00 01 05 05
+            00 00 B3 5F 00 01 02 02
+            00 00 B3 7F 00 01 00 00
+            00 00 B3 9F 00 01 00 00
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="137"></nvram>
+
     <remark>Dog Fight (Thunderbolt) (Orca / Thunderbolt)</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>

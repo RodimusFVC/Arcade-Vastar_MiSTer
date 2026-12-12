@@ -64,6 +64,23 @@
         <part crc="b95421f4" name="1c.vid"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            00 E0 A3 D7 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 8A FA 00 05 00 00
+            00 00 8B 1A 00 05 00 00
+            00 00 8B 3A 00 05 02 02
+            00 00 8B 5A 00 05 00 00
+            00 00 8B 7A 00 05 00 00
+            00 00 8B 9A 00 05 00 00
+            00 00 8B BA 00 05 00 00
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="35"></nvram>
+
     <remark>Springer (Orca)</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>

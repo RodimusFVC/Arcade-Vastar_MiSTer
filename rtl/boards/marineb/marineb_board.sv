@@ -35,6 +35,7 @@ module marineb_board
     input  logic  [7:0] hs_data_in,
     output logic  [7:0] hs_data_out,
     input  logic        hs_write,
+    input  logic        hs_access,          // hiscore access in progress (video RAM entries take the renderer port)
 
     output chip_pool_pkg::z80r_i_t   z80_i,
     input  chip_pool_pkg::z80r_o_t   z80_o,
@@ -130,8 +131,8 @@ always_ff @(posedge clk) begin
         if (ma[15:3] == 13'h1400 && ma[2:0] < 3'd3) latch[ma[1:0]] <= z80_o.dout[0];   // A000-A002
     end
 end
-wire flip_y = latch[1] ^ inv_flip ^ crt_flip;
-wire flip_x = latch[2] ^ inv_flip ^ crt_flip;
+wire flip_y = latch[1] ^ inv_flip;                          // the game's own flip (partial in hardware: sprite x
+wire flip_x = latch[2] ^ inv_flip;                          // is not mirrored, the game does it); OSD Flip = CRT Flip below
 
 wire [7:0] io_d = (ma[12:11] == 2'd0) ? p2 : (ma[12:11] == 2'd1) ? p1 : (ma[12:11] == 2'd2) ? dsw : sys_in;
 assign main_rom_a = ma[14:0];
@@ -174,15 +175,21 @@ assign sound = v_wanted ? xs[17:2] : x0[16:1];               // routes 0.25 + 0.
 
 // pr 3: work RAM (A = CPU, B = hiscore)
 assign pr_i[3].a_addr = {5'd0, ma[10:0]}; assign pr_i[3].a_d = z80_o.dout; assign pr_i[3].a_we = m_work & m_wr;
-assign pr_i[3].b_addr = {5'd0, hs_address[10:0]}; assign pr_i[3].b_d = hs_data_in; assign pr_i[3].b_we = hs_write;
-assign hs_data_out = pr_o[3].b_q;
+// hiscore: work RAM 8000-87FF on pr 3 port B; video RAM 8800-8BFF on pr 0 port B (the renderer's port, owned by
+// the hiscore block while it accesses video RAM; CPU paused)
+wire hs_vram = hs_address[15:10] == 6'b100010;
+reg  hs_vram_r = 1'b0;
+always_ff @(posedge clk) hs_vram_r <= hs_vram;
+assign pr_i[3].b_addr = {5'd0, hs_address[10:0]}; assign pr_i[3].b_d = hs_data_in; assign pr_i[3].b_we = hs_write & ~hs_vram;
+assign hs_data_out = hs_vram_r ? pr_o[0].b_q : pr_o[3].b_q;
+wire hs_vtake = hs_access & hs_vram;
 
 // pr 0 videoram, pr 1 colour RAM, pr 4 Hoccer sprite RAM: A = CPU, B = renderer; a B read of the address A writes in
 // that clock takes the written byte (cross-port collisions are undefined on Cyclone V)
 wire [9:0] vr_b, cr_b;
 wire [5:0] sp_b;
 assign pr_i[0].a_addr = {6'd0, ma[9:0]}; assign pr_i[0].a_d = z80_o.dout; assign pr_i[0].a_we = m_vram & m_wr;
-assign pr_i[0].b_addr = {6'd0, vr_b}; assign pr_i[0].b_d = 8'd0; assign pr_i[0].b_we = 1'b0;
+assign pr_i[0].b_addr = {6'd0, hs_vtake ? hs_address[9:0] : vr_b}; assign pr_i[0].b_d = hs_data_in; assign pr_i[0].b_we = hs_vtake & hs_write;
 assign pr_i[1].a_addr = {6'd0, ma[9:0]}; assign pr_i[1].a_d = z80_o.dout; assign pr_i[1].a_we = m_cram & m_wr;
 assign pr_i[1].b_addr = {6'd0, cr_b}; assign pr_i[1].b_d = 8'd0; assign pr_i[1].b_we = 1'b0;
 assign pr_i[4].a_addr = {10'd0, ma[5:0]}; assign pr_i[4].a_d = z80_o.dout; assign pr_i[4].a_we = m_spr & m_wr;
@@ -213,7 +220,9 @@ assign pr_i[2] = '0; assign pr_i[5] = '0; assign pr_i[7] = '0; assign pr_i[8] = 
 // strobe that shows it. Palette: R = PROM1 bits 0-2, G = PROM1 bit 3 + PROM2 bits 0-1, B = PROM2 bits 2-3
 // (weights 0x21 / 0x47 / 0x97; blue has no 0x21 bit).
 
-assign lb_b_addr = {vn[0], hn[7:0]};
+// CRT Flip (OSD Flip Screen): 180 degrees in the board's own scan-out - each line renders the mirrored source line
+// (renderer ly) and is read back x-mirrored; visible 0-255 x 16-239 maps onto itself (x -> 255 - x, y -> 255 - y)
+assign lb_b_addr = {vn[0], crt_flip ? ~hn[7:0] : hn[7:0]};
 assign prom_a    = pr_o[6].b_q;
 function automatic [7:0] dac(input logic b0, input logic b1, input logic b2);
     dac = (b0 ? 8'h21 : 8'h00) + (b1 ? 8'h47 : 8'h00) + (b2 ? 8'h97 : 8'h00);
@@ -231,7 +240,8 @@ end
 
 typedef enum logic [3:0] { R_IDLE, R_TILE, R_SA, R_SB, R_SC, R_SD, R_SPX } rst_t;
 rst_t rs = R_IDLE;
-reg  [7:0] ly;
+reg  [7:0] dl;                              // display line being rendered (line buffer page dl[0])
+wire [7:0] ly = crt_flip ? ~dl : dl;        // source line
 reg  [8:0] tx;                              // tile issue x (0..257)
 reg  [4:0] sk;                              // sprite slot
 reg  [5:0] si;                              // sprite pixel 0..size
@@ -327,13 +337,13 @@ wire [1:0] spen = spr_packed ? {spr0_d[7 - p_c[1:0]], spr0_d[3 - p_c[1:0]]} : {s
 wire       p_in = s_wrap | ~p_x[8];
 
 // line buffer writes: tile stage 2, or a sprite pixel
-assign lb_a_addr = t2_v ? {ly[0], t2_x} : {ly[0], p_x[7:0]};
+assign lb_a_addr = t2_v ? {dl[0], t2_x} : {dl[0], p_x[7:0]};
 assign lb_a_d    = t2_v ? {t2_col, tpen} : {s_col[5:0], spen} ;
 assign lb_a_we   = t2_v | (p_v & p_in & (spen != 2'd0));
 
 always_ff @(posedge clk) begin
     if (!reset) rs <= R_IDLE;
-    else if (line_start) begin rs <= R_TILE; tx <= 9'd0; ly <= (vnext == 9'd259) ? 8'd0 : vnext[7:0] + 8'd1; end
+    else if (line_start) begin rs <= R_TILE; tx <= 9'd0; dl <= (vnext == 9'd259) ? 8'd0 : vnext[7:0] + 8'd1; end
     else case (rs)
         R_TILE: begin tx <= tx + 9'd1; if (tx == 9'd257) begin rs <= R_SA; sk <= 5'd0; end end
         R_SA:   if (!s_ok) begin if (sk == 5'd15) rs <= R_IDLE; else sk <= sk + 5'd1; end

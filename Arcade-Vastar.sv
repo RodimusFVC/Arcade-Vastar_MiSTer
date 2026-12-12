@@ -62,7 +62,7 @@ assign BUTTONS = 0;
 wire [1:0] ar = status[14:13];
 
 // Game-ID block (MRA index 1, tools/gen_mra.py): byte 0 board config ([0] rot_flip, [1] OVG-40c video board,
-// [2] Zodiack board, [3] Percussor board, [4] horizontal, [5] Marine Boy board), 1 flags ([0] 4-way), 3 flags2
+// [2] Zodiack board, [3] Percussor board, [4] horizontal, [5] Marine Boy board, [6] Funky Bee board, [7] Espial board), 1 flags ([0] 4-way), 3 flags2
 // (Marine Boy board: screen variant), 4-9 port idle levels, 10-15 DIP
 // select per port (n = DIP byte n, 0x80 = none), 16-63 input map (one control id per port bit; ports P1 / IN0,
 // P2 / IN1, SYSTEM / DSW0, DSW1, DSW2, unused). A port with a DIP select takes every bit's base level from that
@@ -289,12 +289,14 @@ wire ovg      = core_config[1];
 wire zod      = core_config[2];
 wire percuss  = core_config[3];
 wire mb       = core_config[5];
+wire fb       = core_config[6];
+wire esp      = core_config[7];
 
 wire hblank, vblank;
 wire hs, vs;
 wire [4:0] r_out, g_out, b_out;
 
-wire [7:0] mb_r, mb_g, mb_b;              // Marine Boy board: 8-bit RGB from its colour PROMs
+wire [7:0] mb_r, mb_g, mb_b;              // Marine Boy / Funky Bee / Espial board: 8-bit RGB from its colour PROMs
 wire [7:0] vs_r = (r_out[0] ? 8'h19 : 8'h00) + 
                (r_out[1] ? 8'h24 : 8'h00) + 
                (r_out[2] ? 8'h35 : 8'h00) +
@@ -310,7 +312,7 @@ wire [7:0] vs_b = (b_out[0] ? 8'h19 : 8'h00) +
                (b_out[2] ? 8'h35 : 8'h00) +
                (b_out[3] ? 8'h40 : 8'h00) + 
                (b_out[4] ? 8'h4D : 8'h00);
-wire [7:0] r = mb ? mb_r : vs_r, g = mb ? mb_g : vs_g, b = mb ? mb_b : vs_b;
+wire [7:0] r = (mb | fb | esp) ? mb_r : vs_r, g = (mb | fb | esp) ? mb_g : vs_g, b = (mb | fb | esp) ? mb_b : vs_b;
 wire ce_pix;
 
 wire rotate_ccw = rot_flip ? 0 : 1;
@@ -335,6 +337,7 @@ arcade_video #(256, 24) arcade_video
 );
 
 
+wire hs_access_read, hs_access_write;      // hiscore RAM access in progress (declared before its use below)
 vastar_dispatcher vastar_inst
 (
 	.reset(~reset_sync),
@@ -350,6 +353,8 @@ vastar_dispatcher vastar_inst
 	.horz(horz),
 	.crt_flip(status[22]),
 	.mb(mb),
+	.fb(fb),
+	.esp(esp),
 	.flags2(game_flags2),
 	.mb_r(mb_r), .mb_g(mb_g), .mb_b(mb_b),
 
@@ -378,21 +383,20 @@ vastar_dispatcher vastar_inst
 	.hs_address(hs_address),
 	.hs_data_out(hs_data_out),
 	.hs_data_in(hs_data_in),
-	.hs_write(hs_write_enable)
+	.hs_write(hs_write_enable),
+	.hs_access(hs_access_read | hs_access_write)
 );
 
 wire [15:0]hs_address;
 wire [7:0] hs_data_in;
 wire [7:0] hs_data_out;
 wire hs_write_enable;
-wire hs_access_read;
-wire hs_access_write;
 wire hs_pause;
 wire hs_configured;
 
 hiscore #(
 	.HS_ADDRESSWIDTH(16),
-	.CFG_ADDRESSWIDTH(3),
+	.CFG_ADDRESSWIDTH(4),
 	.CFG_LENGTHWIDTH(2)
 ) hi (
 	.*,

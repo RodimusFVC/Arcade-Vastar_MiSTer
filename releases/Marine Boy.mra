@@ -61,6 +61,18 @@
         <part crc="93c69d3e" name="marineb.1c"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            00 E0 A3 D7 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 89 79 00 06 24 24
+            00 00 89 99 00 06 00 00
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="12"></nvram>
+
     <remark>Marine Boy (Orca)</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>

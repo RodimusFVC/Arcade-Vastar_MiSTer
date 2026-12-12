@@ -66,6 +66,22 @@
         <part crc="a93d87cc" name="wanted.k6"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            00 3E 66 66 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 8A 5E 00 01 00 00
+            00 00 8A 3E 00 01 03 03
+            00 00 8A 1E 00 01 00 00
+            00 00 89 FE 00 01 00 00
+            00 00 89 DE 00 01 00 00
+            00 00 81 B4 00 4C 00 16
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="81"></nvram>
+
     <remark>Wanted (Sigma Enterprises Inc.)</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>

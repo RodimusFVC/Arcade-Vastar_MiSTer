@@ -69,6 +69,22 @@
         <part crc="465e31d4" name="mb7051.2b"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            01 03 E0 00 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 B1 BA 00 06 00 00
+            00 00 B2 3A 00 06 00 00
+            00 00 B2 BA 00 06 00 00
+            00 00 B1 9A 00 06 26 27
+            00 00 B2 1A 00 06 26 27
+            00 00 B2 9A 00 06 26 27
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="36"></nvram>
+
     <remark>The Bounty (Set 1) (Orca)</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>

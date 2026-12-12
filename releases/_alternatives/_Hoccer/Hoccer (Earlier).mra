@@ -60,6 +60,18 @@
         <part crc="2efdd70b" name="hr.1c"/>
     </rom>
 
+    <!-- Index 3: Hiscore -->
+    <rom index="3" md5="none">
+        <part>
+            00 57 5C 29 00 FF 00 02 00 02 00 01 11 11 00 00
+            00 00 85 50 00 2D 00 29
+            00 00 85 CA 00 06 00 00
+        </part>
+    </rom>
+    <!-- Index 4: NVRAM -->
+    <rom index="4"></rom>
+    <nvram index="4" size="51"></nvram>
+
     <remark>Hoccer (Earlier) (Eastern Micro Electronics, Inc.)</remark>
     <mratimestamp>20261211000000</mratimestamp>
 </misterromdescription>
