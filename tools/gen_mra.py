@@ -49,6 +49,7 @@ VS_FRAME_HZ = 6.144e6 / (384 * 264)      # Vastar_CPU raster (Zodiack / Espial b
 
 class Core(mra_lib.Core):
     RBF = "Vastar"
+    FILE_NAME = {"wanted": "Wanted (Sigma)"}   # Sega's Wanted (SegaVICDual core) ships the same title
     CLK_HZ, FRAME_HZ = 49152000, VS_FRAME_HZ
     # last boot-time write into the hiscore.dat ranges, measured in the sim (verilator --wrange, 2026-12-12; this board's
     # own boot timing: Espial runs ~5 frames behind MAME)
