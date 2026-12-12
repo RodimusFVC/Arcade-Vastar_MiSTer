@@ -59,11 +59,11 @@
         <part crc="d8aa3d6d" name="df-4.4m"/>
         <part repeat="0x2000">00</part>
         <part crc="dcbb1c5b" name="df-1.4n"/>
-        <part repeat="0xB400">00</part>
+        <part repeat="0x1000">00</part>
         <part crc="3059b515" name="df-6.3s"/>
         <part crc="ffe05fee" name="df-7.7n"/>
         <part crc="2cb51793" name="df-8.7r"/>
-        <part repeat="0x800">00</part>
+        <part repeat="0x7C00">00</part>
         <part crc="69a35aa5" name="mmi6331.2a"/>
         <part crc="596ae457" name="mmi6331.2b"/>
     </rom>

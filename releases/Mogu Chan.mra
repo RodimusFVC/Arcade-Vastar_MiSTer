@@ -52,11 +52,11 @@
         <part crc="c8776f77" name="3.5np"/>
         <part repeat="0x5000">00</part>
         <part crc="1a88d35f" name="1.7hj"/>
-        <part repeat="0xB400">00</part>
+        <part repeat="0x1000">00</part>
         <part crc="1b7febd8" name="5.4r"/>
         <part crc="c8060ffe" name="6.7p"/>
         <part crc="bfca00f4" name="7.7m"/>
-        <part repeat="0x800">00</part>
+        <part repeat="0x7C00">00</part>
         <part crc="e83daab3" name="moguchan.2a"/>
         <part crc="9abfdf40" name="moguchan.2b"/>
     </rom>

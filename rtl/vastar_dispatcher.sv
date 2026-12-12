@@ -64,7 +64,7 @@ wire main_rom_cs_i, sub_rom_cs_i, fgtile_cs_i;
 wire sprite0_cs_i, sprite1_cs_i;
 wire bgtile0_cs_i, bgtile1_cs_i;
 wire prom_r_cs_i, prom_g_cs_i, prom_b_cs_i, prom_unk_cs_i;
-wire ovg_gfx_cs_i, ovg_prom_cs_i;
+wire ovg_prom_cs_i;
 
 wire ioctl_wr_cpu = ioctl_wr && (ioctl_index == 8'd0);
 
@@ -82,7 +82,6 @@ selector DLSEL
 	.prom_g_cs(prom_g_cs_i),
 	.prom_b_cs(prom_b_cs_i),
 	.prom_unk_cs(prom_unk_cs_i),
-	.ovg_gfx_cs(ovg_gfx_cs_i),
 	.ovg_prom_cs(ovg_prom_cs_i)
 );
 
@@ -141,13 +140,20 @@ eprom_32k main_rom (.CLK(clk_49m), .ADDR(main_rom_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(main_rom_cs_i), .WR(ioctl_wr_cpu), .DATA(main_rom_d));
 eprom_8k sub_rom (.CLK(clk_49m), .ADDR(sub_rom_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(sub_rom_cs_i), .WR(ioctl_wr_cpu), .DATA(sub_rom_d));
-eprom_8k fgtile_rom (.CLK(clk_49m), .ADDR(fgtile_rom_a), .CLK_DL(clk_49m),
+// OVG-40c video board gfx (0x3000) lives in the fgtile block (0000-1FFF) and sprite0's first 4K (2000-2FFF): the
+// OVG sets have no Vastar tiles / sprites, so in OVG mode those two read ports take the OVG address
+wire [12:0] fgtile_addr = ovg ? ovg_gfx_a[12:0]        : fgtile_rom_a;
+wire [12:0] sprite0_addr = ovg ? {1'b0, ovg_gfx_a[11:0]} : sprite_rom_a;
+reg   [1:0] ovg_gfx_sel;
+always @(posedge clk_49m) ovg_gfx_sel <= ovg_gfx_a[13:12];
+assign ovg_gfx_d = ovg_gfx_sel[1] ? (ovg_gfx_sel[0] ? 8'h00 : sprite0_rom_d) : fgtile_rom_d;
+eprom_8k fgtile_rom (.CLK(clk_49m), .ADDR(fgtile_addr), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(fgtile_cs_i), .WR(ioctl_wr_cpu), .DATA(fgtile_rom_d));
 eprom_8k bgtile_rom0 (.CLK(clk_49m), .ADDR(bgtile0_rom_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(bgtile1_cs_i), .WR(ioctl_wr_cpu), .DATA(bgtile0_rom_d));
 eprom_8k bgtile_rom1 (.CLK(clk_49m), .ADDR(bgtile1_rom_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(bgtile0_cs_i), .WR(ioctl_wr_cpu), .DATA(bgtile1_rom_d));
-eprom_8k sprite_rom0 (.CLK(clk_49m), .ADDR(sprite_rom_a), .CLK_DL(clk_49m),
+eprom_8k sprite_rom0 (.CLK(clk_49m), .ADDR(sprite0_addr), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(sprite0_cs_i), .WR(ioctl_wr_cpu), .DATA(sprite0_rom_d));
 eprom_8k sprite_rom1 (.CLK(clk_49m), .ADDR(sprite_rom_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(sprite1_cs_i), .WR(ioctl_wr_cpu), .DATA(sprite1_rom_d));
@@ -159,10 +165,6 @@ eprom_256b prom_b_rom (.CLK(clk_49m), .ADDR(prom_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(prom_b_cs_i), .WR(ioctl_wr_cpu), .DATA(prom_b_d));
 eprom_256b prom_unk_rom (.CLK(clk_49m), .ADDR(prom_unk_a), .CLK_DL(clk_49m),
 	.ADDR_DL(ioctl_addr), .DATA_IN(ioctl_data), .CS_DL(prom_unk_cs_i), .WR(ioctl_wr_cpu), .DATA(prom_unk_d));
-
-dpram_dc #(.widthad_a(14)) ovg_gfx_rom (
-	.clock_a(clk_49m), .address_a(ioctl_addr[13:0] - 14'h0400), .data_a(ioctl_data), .wren_a(ioctl_wr_cpu & ovg_gfx_cs_i),
-	.clock_b(clk_49m), .address_b(ovg_gfx_a), .q_b(ovg_gfx_d));
 
 reg [7:0] ovg_prom[64];
 always @(posedge clk_49m) if (ioctl_wr_cpu & ovg_prom_cs_i) ovg_prom[ioctl_addr[5:0]] <= ioctl_data;

@@ -62,11 +62,11 @@
         <part repeat="0x3000">00</part>
         <part crc="d63f56f3" name="percuss.8"/>
         <part crc="e08fef2f" name="percuss.9"/>
-        <part repeat="0xB400">00</part>
+        <part repeat="0x1000">00</part>
         <part crc="797598aa" name="percuss.10"/>
         <part crc="5285a580" name="percuss.6"/>
         <part crc="8fc4175d" name="percuss.7"/>
-        <part repeat="0x800">00</part>
+        <part repeat="0x7C00">00</part>
         <part crc="e2ee9637" name="percus2a.prm"/>
         <part crc="e561b029" name="percus2b.prm"/>
     </rom>

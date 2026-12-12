@@ -3,8 +3,9 @@
 (its docstring has the release layout, the ioctl index map and the game-ID block).
 
 Index 0 = the load map of rtl/dispatcher/rom_loader.sv (selector): main CPU 00000, sub / audio CPU 08000, FG tiles
-0A000, sprites 0C000, BG tiles 10000 / 12000, colour PROMs 14000 (R / G / B) + unknown PROM 14300, OVG-40c video board
-gfx 14400 + PROMs 17400 (Zodiack board: main CPU C000-CFFF loads at main ROM 5000). Game-ID byte 0 = board config (Arcade-Vastar.sv): [0] rot_flip, [1] OVG-40c video board,
+0A000, sprites 0C000, BG tiles 10000 / 12000, colour PROMs 14000 (R / G / B) + unknown PROM 14300; the OVG-40c video
+board's gfx shares the FG tile + sprite 0 blocks (0A000-0CFFF), its PROM 14400 (Zodiack board: main CPU C000-CFFF
+loads at main ROM 5000). Game-ID byte 0 = board config (Arcade-Vastar.sv): [0] rot_flip, [1] OVG-40c video board,
 [2] Zodiack board, [3] Percussor board, [4] horizontal; per set (HW-proven values, kept as they were).
 Hiscore: the sets' HW-proven index-3 blocks (fixed START_WAIT), kept as they were.
 
@@ -40,8 +41,8 @@ class Core(mra_lib.Core):
         "bgtiles1":       (0x12000, 0x2000),
         "vasvid:proms":   (0x14000, 0x300),
         "vasvid:unkprom": (0x14300, 0x100),
-        "videopcb":       (0x14400, 0x3000),
-        "videopcb:proms": (0x17400, 0x40),
+        "videopcb":       (0x0A000, 0x3000),               # OVG sets: in the fgtile + sprite0 blocks (no Vastar video)
+        "videopcb:proms": (0x14400, 0x40),
     }
     # own block each: the main CPU and the sub (audio) CPU read their ROMs in the same clock as the video
     ROM_PARALLEL = {"maincpu": "main CPU ROM (eprom_32k), read with the sub CPU and video ROMs",

@@ -61,11 +61,10 @@
         <part repeat="0x4000">00</part>
         <part crc="45e369b8" name="7.4n"/>
         <part crc="4f52c87d" name="8.4r"/>
-        <part repeat="0xA400">00</part>
         <part crc="4b4acde5" name="9.4r"/>
         <part crc="a5ce2a24" name="5.7m"/>
         <part crc="43183301" name="6.7p"/>
-        <part repeat="0x800">00</part>
+        <part repeat="0x7C00">00</part>
         <part crc="0de11a46" name="mb7051.2a"/>
         <part crc="465e31d4" name="mb7051.2b"/>
     </rom>

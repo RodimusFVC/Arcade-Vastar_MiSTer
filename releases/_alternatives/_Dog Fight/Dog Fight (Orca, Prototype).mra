@@ -61,11 +61,11 @@
         <part crc="7c445c30" name="6.4n"/>
         <part repeat="0x2000">00</part>
         <part crc="61c14b5d" name="7.2f"/>
-        <part repeat="0xB400">00</part>
+        <part repeat="0x1000">00</part>
         <part crc="c62f2ea1" name="8.4r" offset="0x0" length="0x800"/>
         <part crc="ffe05fee" name="9.7m"/>
         <part crc="2cb51793" name="10.7p"/>
-        <part repeat="0x800">00</part>
+        <part repeat="0x7C00">00</part>
         <part crc="aa839a24" name="blue.2a.82s123"/>
         <part crc="596ae457" name="pink.2b.82s123"/>
     </rom>

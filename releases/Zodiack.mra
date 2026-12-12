@@ -52,11 +52,11 @@
         <part crc="1debb278" name="ovg30c.6"/>
         <part repeat="0x3800">00</part>
         <part crc="2d3c3baf" name="ovg20c.1"/>
-        <part repeat="0xB400">00</part>
+        <part repeat="0x1000">00</part>
         <part crc="ed9d3be7" name="ovg40c.7"/>
         <part crc="88269c94" name="orca40c.8"/>
         <part crc="a3bd40c9" name="orca40c.9"/>
-        <part repeat="0x800">00</part>
+        <part repeat="0x7C00">00</part>
         <part crc="703821b8" name="ovg40c.2a"/>
         <part crc="21f77ec7" name="ovg40c.2b"/>
     </rom>
