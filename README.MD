@@ -47,34 +47,28 @@ This core targets MiSTer FPGA and aims for accurate gameplay behavior, video tim
 
 ## Games
 
-| Game | Year | Genre | MAME set | Board |
-|------|------|-------|----------|-------|
-| Vastar | 1983 | Shooter | `vastar` | Vastar |
-| Vastar (Set 2 / 3 / 4) | 1983 | Shooter | `vastar2` / `vastar3` / `vastar4` | Vastar |
-| Planet Probe | 1985 | Shooter | `pprobe` | Vastar |
-| Zodiack | 1983 | Shooter | `zodiack` | Zodiack + OVG-40c |
-| Dog Fight | 1983 | Shooter | `dogfight` | Zodiack + OVG-40c |
-| Dog Fight (Orca, Prototype) | 1983 | Shooter | `dogfightp` | Vastar + OVG-40c |
-| The Percussor | 1981 | Shooter | `percuss` | Zodiack + OVG-40c |
-| Mogu Chan | 1982 | Platform | `moguchan` | Zodiack + OVG-40c |
-| The Bounty | 1982 | Shooter | `bounty` | Zodiack + OVG-40c |
-| Espial | 1983 | Shooter | `espial` | Zodiack + Espial video |
-| Espial (Japan / Nova Apparate License / US) | 1983 | Shooter | `espialj` / `espialn` / `espialu` | Zodiack + Espial video |
-| Net Wars | 1983 | Shooter | `netwars` | Zodiack + Espial video |
-| Marine Boy | 1982 | Maze | `marineb` | Marine Boy |
-| Changes | 1982 | Maze | `changes` | Marine Boy |
-| Changes (EME License) | 1982 | Maze | `changesa` | Marine Boy |
-| Looper | 1982 | Maze | `looper` | Marine Boy |
-| Springer | 1982 | Platform | `springer` | Marine Boy |
-| Hoccer | 1983 | Sports | `hoccer` | Marine Boy |
-| Hoccer (Earlier) | 1983 | Sports | `hoccer2` | Marine Boy |
-| Battle Cruiser M-12 | 1983 | Shooter | `bcruzm12` | Marine Boy |
-| Hopper Robo | 1983 | Maze | `hopprobo` | Marine Boy |
-| Wanted | 1984 | Maze | `wanted` | Marine Boy |
-| Funky Bee | 1982 | Shooter | `funkybee` | Funky Bee |
-| Funky Bee (Bootleg, Harder) | 1982 | Shooter | `funkybeeb` | Funky Bee |
-| Sky Lancer | 1983 | Shooter | `skylancr` | Funky Bee |
-| Sky Lancer (Esco Trading Co License) | 1983 | Shooter | `skylancre` | Funky Bee |
+18 games, plus 12 other versions in `_alternatives`:
+
+| Game | Year | Genre | MAME set | Other versions (`_alternatives`) |
+|------|------|-------|----------|----------------------------------|
+| Vastar | 1983 | Shooter | `vastar` | Vastar (Set 2), Vastar (Set 3), Vastar (Set 4) |
+| Planet Probe | 1985 | Shooter | `pprobe` | – |
+| Zodiack | 1983 | Shooter | `zodiack` | – |
+| Dog Fight | 1983 | Shooter | `dogfight` | Dog Fight (Orca, Prototype) |
+| The Percussor | 1981 | Shooter | `percuss` | – |
+| Mogu Chan | 1982 | Platform | `moguchan` | – |
+| The Bounty | 1982 | Shooter | `bounty` | – |
+| Espial | 1983 | Shooter | `espial` | Espial (Japan), Espial (Nova Apparate License), Espial (US?) |
+| Net Wars | 1983 | Shooter | `netwars` | – |
+| Marine Boy | 1982 | Maze | `marineb` | – |
+| Changes | 1982 | Maze | `changes` | Changes (EME License), Looper |
+| Springer | 1982 | Platform | `springer` | – |
+| Hoccer | 1983 | Sports | `hoccer` | Hoccer (Earlier) |
+| Battle Cruiser M-12 | 1983 | Shooter | `bcruzm12` | – |
+| Hopper Robo | 1983 | Maze | `hopprobo` | – |
+| Wanted | 1984 | Maze | `wanted` | – |
+| Funky Bee | 1982 | Shooter | `funkybee` | Funky Bee (Bootleg, Harder) |
+| Sky Lancer | 1983 | Shooter | `skylancr` | Sky Lancer (Esco Trading Co License) |
 
 ---
 
